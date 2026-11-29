@@ -35,13 +35,13 @@ builder.Services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(webOrigin).A
 
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(csb.ConnectionString));
 builder.Services.AddScoped<ICatalogStore, EfCatalogStore>();
+builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
+// Міграції застосовуються при старті в будь-якому середовищі — і локально, і в контейнері (лабораторна 14).
+using (var scope = app.Services.CreateScope())
 {
-    // У Development схема оновлюється при старті; у Production — командою dotnet ef database update.
-    using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
 }
 
@@ -55,7 +55,7 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference(o => o.ExpandAllTags());  // /scalar/v1
 }
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapHealthChecks("/health");
 app.MapProducts();
 
 app.Run();
