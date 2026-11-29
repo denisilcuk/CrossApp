@@ -1,0 +1,132 @@
+@page "/products/new"
+@page "/products/{Id}"
+@inject ProductsApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsNew ? "Новий товар" : "Редагування товару")</PageTitle>
+
+<h1>@(IsNew ? "Новий товар" : "Редагування товару")</h1>
+
+@if (loadError is not null)
+{
+    <div class="alert alert-danger">@loadError</div>
+    <a href="/products">До списку</a>
+}
+else if (editContext is null)
+{
+    <p><em>Завантаження…</em></p>
+}
+else
+{
+    @if (message is not null)
+    {
+        <div class="alert alert-danger">@message</div>
+    }
+
+    <EditForm EditContext="editContext" OnValidSubmit="SaveAsync">
+        @if (!skipClientValidation)
+        {
+            <DataAnnotationsValidator />
+        }
+
+        <div class="mb-2">
+            <label class="form-label">Артикул (SKU)</label>
+            <InputText class="form-control" @bind-Value="model.Sku" />
+            <ValidationMessage For="() => model.Sku" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label">Назва</label>
+            <InputText class="form-control" @bind-Value="model.Name" />
+            <ValidationMessage For="() => model.Name" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label">Одиниця виміру</label>
+            <InputText class="form-control" @bind-Value="model.Unit" />
+            <ValidationMessage For="() => model.Unit" />
+        </div>
+        <div class="mb-2">
+            <label class="form-label">Кількість</label>
+            <InputNumber class="form-control" @bind-Value="model.Quantity" />
+            <ValidationMessage For="() => model.Quantity" />
+        </div>
+
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="skip" @bind="skipClientValidation" />
+            <label class="form-check-label" for="skip">Надіслати без перевірки в браузері (демо серверної валідації)</label>
+        </div>
+
+        <button type="submit" class="btn btn-primary" disabled="@saving">Зберегти</button>
+        <a class="btn btn-link" href="/products">Скасувати</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+
+    private bool IsNew => string.IsNullOrEmpty(Id);
+    private ProductModel model = new();
+    private EditContext? editContext;
+    private ValidationMessageStore? serverErrors;
+    private string? message;
+    private string? loadError;
+    private bool saving;
+    private bool skipClientValidation;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loadError = null;
+        if (IsNew)
+        {
+            model = new ProductModel();
+        }
+        else
+        {
+            try
+            {
+                var found = await Api.FindAsync(Id!);
+                if (found is null)
+                {
+                    loadError = $"Товар з id={Id} не знайдено (404).";
+                    return;
+                }
+                model = found;
+            }
+            catch (HttpRequestException)
+            {
+                loadError = "Api недоступний. Перевірте, чи запущено src/Api.";
+                return;
+            }
+        }
+
+        editContext = new EditContext(model);
+        serverErrors = new ValidationMessageStore(editContext);
+        // Серверна помилка поля зникає, щойно користувач змінює це поле.
+        editContext.OnFieldChanged += (_, e) => serverErrors.Clear(e.FieldIdentifier);
+    }
+
+    private async Task SaveAsync()
+    {
+        saving = true;
+        message = null;
+        serverErrors!.Clear();
+
+        var result = IsNew ? await Api.CreateAsync(model) : await Api.UpdateAsync(model);
+        saving = false;
+
+        if (result.Ok)
+        {
+            Navigation.NavigateTo("/products");
+            return;
+        }
+
+        message = result.Message;
+        if (result.Errors is not null)
+        {
+            // Ключі словника errors (Sku, Name, ...) — це назви полів моделі.
+            foreach (var (field, errors) in result.Errors)
+                serverErrors.Add(editContext!.Field(field), errors);
+            message += " " + string.Join(" ", result.Errors.Select(e => $"{e.Key}: {string.Join(" ", e.Value)}"));
+        }
+        editContext!.NotifyValidationStateChanged();
+    }
+}

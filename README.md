@@ -233,6 +233,28 @@ dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
 
 У Development `Api` застосовує міграції при старті. Щоб скинути БД — зупинити `Api`, видалити `src/Api/data/app.db*` і виконати `dotnet ef database update` (або `dotnet ef database drop`). Міграції зберігаються в `src/Infrastructure/Migrations` і комітяться; файли `*.db`, `*.db-shm`, `*.db-wal` — у `.gitignore`. Повторний артикул дає 409 Conflict.
 
+## Blazor-клієнт
+
+`src/Web` — Blazor Web App у режимі **Interactive Server**: C#-код компонентів виконується на сервері Web, браузер отримує оновлення інтерфейсу через SignalR. Web звертається до Api через типізований `HttpClient` (`Services/ProductsApiClient.cs`), не посилається на `Infrastructure` і не має рядка підключення до БД.
+
+Запуск (два термінали, спочатку Api):
+
+```bash
+dotnet run --project src/Api --urls http://localhost:5080
+dotnet run --project src/Web --urls http://localhost:5090
+```
+
+Сторінки: `http://localhost:5090/products` (список, підсвічено залишок < 10), `/products/new` (створення, POST), `/products/{id}` (редагування, GET + PUT).
+
+| Ключ | Проєкт | Значення | Змінна середовища |
+| --- | --- | --- | --- |
+| `Api:BaseUrl` | Web | `http://localhost:5080` | `Api__BaseUrl` |
+| `Cors:WebOrigin` | Api | `http://localhost:5090` | `Cors__WebOrigin` |
+
+CORS-політика в Api дозволяє origin Web. У режимі Interactive Server запити до Api робить сервер Web, тому браузер їх не перевіряє; політика потрібна, якщо той самий Api викликатиме браузерний клієнт (Blazor WebAssembly) з іншого origin.
+
+Форма показує помилки біля полів: локальні (DataAnnotations) і серверні (словник `errors` з відповіді 400). Прапорець «Надіслати без перевірки в браузері» дає змогу продемонструвати саме серверну валідацію. Конфлікт (повторний артикул, 409), відсутній запис (404) і недоступний Api показуються окремими повідомленнями.
+
 ## Формат файлу імпорту
 
 - Кодування: UTF-8.

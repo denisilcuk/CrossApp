@@ -23,6 +23,10 @@ if (!Path.IsPathRooted(csb.DataSource))
     csb.DataSource = full;
 }
 
+// CORS потрібен браузерним клієнтам з іншим origin (Blazor WebAssembly); InteractiveServer викликає Api з сервера.
+var webOrigin = builder.Configuration["Cors:WebOrigin"] ?? "http://localhost:5090";
+builder.Services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(webOrigin).AllowAnyHeader().AllowAnyMethod()));
+
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(csb.ConnectionString));
 builder.Services.AddScoped<ICatalogStore, EfCatalogStore>();
 
@@ -37,6 +41,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseCors("web"); // до маршрутів
 
 if (app.Environment.IsDevelopment())
 {
