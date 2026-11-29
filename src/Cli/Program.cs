@@ -1,36 +1,47 @@
 ﻿using System.Text;
-using Core.Domain;
+using Core;
+using Core.Abstractions;
+using Core.Services;
+using Core.Storage;
 
 Console.OutputEncoding = Encoding.UTF8;
 
-Console.WriteLine("=== Сценарій 1: успіх ===");
-Product product = Product.Create("P-001", "sku-001", "Цемент М400 25кг", "шт", 100);
-Console.WriteLine(product);
-product.RegisterArrival(50);
-product.Issue(30);
-Console.WriteLine(product);
+// Composition root: єдине місце, де створюються конкретні класи.
+bool useFile = args.Contains("--file");
+string dataPath = Path.Combine(AppContext.BaseDirectory, "data", "catalog.json");
+ICatalogStore store = useFile
+    ? new FileCatalogStore(dataPath)
+    : new InMemoryCatalogStore(SampleData.Products());
+var service = new CatalogService(store);
+
+Console.WriteLine($"Сховище: {store.GetType().Name}");
+if (useFile)
+    Console.WriteLine($"Файл: {dataPath}");
+
+var created = service.Add("SKU-101", "Кабель UTP cat6", "м", 50);
+service.Receive(created.Id, 25);
+service.Issue(created.Id, 10);
+
+Console.WriteLine($"Записів у сховищі: {service.All().Count}");
+foreach (var p in service.All())
+    Console.WriteLine($" {p.Id,-8} {p.Sku,-10} {p.Name,-32} {p.Quantity,5} {p.Unit}");
+
+Console.WriteLine($"Знайдено за id {created.Id}: {service.Find(created.Id)}");
 
 Console.WriteLine();
-Console.WriteLine("=== Сценарій 2: порушення інваріантів ===");
-
-TryDo("видача більша за залишок", () => product.Issue(1000));
-TryDo("порожній SKU", () => Product.Create("P-002", " ", "Пісок", "т", 10));
-TryDo("від'ємний залишок", () => Product.Create("P-003", "SKU-003", "Цегла", "шт", -5));
-TryDo("нульовий прихід", () => product.RegisterArrival(0));
-TryDo("FromDto з порожньою назвою", () => Product.FromDto(new("P-004", "SKU-004", "", "шт", 1)));
-
-Console.WriteLine();
-Console.WriteLine($"Стан після всіх відмов: {product}");
+Console.WriteLine("Сценарій відмови:");
+TryDo("прихід для неіснуючого id", () => service.Receive("no-such-id", 5));
+TryDo("дубль id у сховищі", () => store.Add(service.Find(created.Id)!));
 
 static void TryDo(string title, Action action)
 {
     try
     {
         action();
-        Console.WriteLine($" {title}: виняток НЕ спрацював — інваріант відсутній!");
+        Console.WriteLine($" {title}: помилки не було");
     }
-    catch (Exception ex)
+    catch (InvalidOperationException ex)
     {
-        Console.WriteLine($" {title}: {ex.GetType().Name} — {ex.Message}");
+        Console.WriteLine($" {title}: {ex.Message}");
     }
 }

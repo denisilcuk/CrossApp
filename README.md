@@ -68,6 +68,22 @@ dotnet run --project src/Cli
 
 `ToDto()` / `FromDto()` перетворюють сутність на `ProductDto` і назад; `FromDto` викликає `Create`, тому проходить ті самі перевірки.
 
+## Сервісний шар і сховища
+
+Залежності: `Cli → CatalogService → ICatalogStore → InMemoryCatalogStore | FileCatalogStore`.
+
+- `Core/Abstractions/ICatalogStore.cs` — контракт сховища: `List`, `GetById`, `Add`, `Update`, `Remove`.
+- `Core/Storage/InMemoryCatalogStore.cs` — словник у пам'яті з початковими даними `SampleData`; після виходу дані зникають.
+- `Core/Storage/FileCatalogStore.cs` — JSON-файл `data/catalog.json` поруч із програмою; кеш у пам'яті, запис на диск після кожної зміни.
+- `Core/Services/CatalogService.cs` — операції `Add`, `Receive` (прихід), `Issue` (видача), `All`, `Find`; отримує `ICatalogStore` через конструктор.
+
+Конкретне сховище обирається лише в `src/Cli/Program.cs` (composition root):
+
+```bash
+dotnet run --project src/Cli            # InMemoryCatalogStore
+dotnet run --project src/Cli -- --file  # FileCatalogStore
+```
+
 ## Формат файлу імпорту
 
 - Кодування: UTF-8.
