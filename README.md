@@ -130,6 +130,50 @@ dotnet run --project src/Cli -- import --file --timeout=0     # "Імпорт с
 - `ArgumentException` / `ArgumentOutOfRangeException` — некоректний аргумент методу: порожній SKU, від'ємна кількість;
 - `FileNotFoundException`, `JsonException` — технічні помилки; `Cli` обробляє їх окремо.
 
+## Конфігурація
+
+Налаштування `Cli` читаються в порядку (пізніше джерело перекриває попереднє):
+`appsettings.json` → `appsettings.{Environment}.json` → user-secrets → змінні середовища з префіксом `CROSSAPP_` → аргументи `--Ключ=значення`.
+Середовище задає змінна `CROSSAPP_ENVIRONMENT` (типово `Development`). Класи налаштувань — `Core/Configuration/AppOptions.cs`.
+
+| Ключ | Типово | Development | Production | Змінна середовища |
+| --- | --- | --- | --- | --- |
+| `EnvironmentName` | `Development` | `Development` | `Production` | `CROSSAPP_EnvironmentName` |
+| `Logging:MinimumLevel` | `Information` | `Debug` | `Warning` | `CROSSAPP_Logging__MinimumLevel` |
+| `Storage:Root` | `AppBase` | `AppBase` | `LocalAppData` | `CROSSAPP_Storage__Root` |
+| `Storage:DataPath` | `data` | | | `CROSSAPP_Storage__DataPath` або `CROSSAPP_DATA_PATH` |
+| `Storage:FileName` | `items.json` | | | `CROSSAPP_Storage__FileName` |
+| `Warehouse:DefaultUnit` | `шт` | | | `CROSSAPP_Warehouse__DefaultUnit` |
+| `Integration:ApiKey` | — (секрет) | user-secrets | змінна середовища | `CROSSAPP_Integration__ApiKey` |
+
+Профілі: у Development дані лежать у `data/` поруч із програмою (`AppContext.BaseDirectory`), рівень логів `Debug`; у Production — у `%LOCALAPPDATA%\CrossApp\data` (`~/.local/share/CrossApp/data` на Linux), рівень логів `Warning`. Відносний `DataPath` завжди рахується від каталогу програми, тому запуск із кореня solution і з `src/Cli` дає той самий файл.
+
+```bash
+dotnet run --project src/Cli -- config   # показати налаштування
+dotnet run --project src/Cli -- export   # записати колекцію в JSON-файл
+dotnet run --project src/Cli -- import --file   # прочитати колекцію з JSON
+```
+
+Перевизначення шляху до даних:
+
+```powershell
+$env:CROSSAPP_DATA_PATH = "C:\Temp\crossapp-data"
+dotnet run --project src/Cli -- export
+```
+
+```bash
+CROSSAPP_DATA_PATH=/tmp/crossapp-data dotnet run --project src/Cli -- export
+```
+
+Секрет `Integration:ApiKey` не зберігається в репозиторії: у `Cli.csproj` є лише `UserSecretsId`, а значення лежить у `%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>\secrets.json` (Linux/macOS: `~/.microsoft/usersecrets/<UserSecretsId>/secrets.json`). Програма друкує лише факт наявності ключа та його довжину.
+
+```bash
+dotnet user-secrets set "Integration:ApiKey" "local-dev-key" --project src/Cli
+dotnet user-secrets list --project src/Cli
+```
+
+`FileCatalogStore` пише JSON у camelCase без екранування кирилиці, атомарно: спершу у `items.json.tmp`, потім `File.Move` поверх основного файлу.
+
 ## Тести
 
 ```bash

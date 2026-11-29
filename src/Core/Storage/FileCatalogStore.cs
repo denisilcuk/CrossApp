@@ -1,4 +1,6 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Core.Abstractions;
 using Core.Domain;
 using Core.Dto;
@@ -7,11 +9,20 @@ namespace Core.Storage;
 
 public sealed class FileCatalogStore(string path) : ICatalogStore
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // кирилиця без \uXXXX
+    };
 
     private readonly Dictionary<string, Product> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _path = Path.GetFullPath(path);
     private bool _loaded;
+
+    public string FullPath => _path;
 
     public IReadOnlyList<Product> List()
     {
@@ -58,10 +69,11 @@ public sealed class FileCatalogStore(string path) : ICatalogStore
 
         if (File.Exists(_path))
         {
-            var dtos = JsonSerializer.Deserialize<List<ProductDto>>(File.ReadAllText(_path)) ?? [];
+            var dtos = JsonSerializer.Deserialize<List<ProductDto>>(File.ReadAllText(_path), Options) ?? [];
+            _cache.Clear();
             foreach (var dto in dtos)
             {
-                var product = Product.FromDto(dto);
+                var product = Product.FromDto(dto); // повторно перевіряє інваріанти
                 _cache[product.Id] = product;
             }
         }
@@ -69,10 +81,13 @@ public sealed class FileCatalogStore(string path) : ICatalogStore
         _loaded = true;
     }
 
+    // Атомарний запис: спершу тимчасовий файл, потім заміна одним File.Move.
     private void Flush()
     {
+        var dtos = _cache.Values.Select(product => product.ToDto()).ToList();
+        var tmp = _path + ".tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-        File.WriteAllText(_path,
-            JsonSerializer.Serialize(_cache.Values.Select(p => p.ToDto()).ToList(), Options));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(dtos, Options));
+        File.Move(tmp, _path, overwrite: true);
     }
 }
