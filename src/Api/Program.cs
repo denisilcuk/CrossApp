@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Api.Endpoints;
+using Api.Errors;
 using Core.Abstractions;
 using Infrastructure;
 using Infrastructure.Persistence;
@@ -9,7 +11,11 @@ using Scalar.AspNetCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
-builder.Services.AddProblemDetails(); // формат помилок RFC 9457
+// Єдиний формат: JSON у camelCase, усі помилки — ProblemDetails (RFC 9457).
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DomainExceptionHandler>(); // DomainException -> 409, ArgumentException -> 400
 // Тіло, яке не розбирається (порожнє, "quantity":"abc"), — 400, а не виняток, що став би 500.
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false);
 
