@@ -182,6 +182,35 @@ dotnet test
 
 Проєкт `tests/Core.Tests` (xUnit) посилається лише на `Core`. Тести використовують `InMemoryCatalogStore` і власний набір `TestData`; два тести імпорту пишуть тимчасовий файл у `Path.GetTempPath()` і видаляють його у `finally`.
 
+## HTTP API
+
+Проєкт `src/Api` (Minimal API) використовує той самий `Core`. Порт зафіксовано в `src/Api/Properties/launchSettings.json`:
+
+```bash
+dotnet run --project src/Api --urls http://localhost:5080
+```
+
+У Development доступні OpenAPI-документ `http://localhost:5080/openapi/v1.json` і Scalar UI `http://localhost:5080/scalar/v1`. Готові запити — у `src/Api/Api.http`.
+
+| Метод | Шлях | Тіло | Коди відповіді |
+| --- | --- | --- | --- |
+| GET | `/api/products` | — | 200 |
+| GET | `/api/products/{id}` | — | 200, 404 |
+| POST | `/api/products` | `SaveProductRequest` | 201 + `Location`, 400 |
+| PUT | `/api/products/{id}` | `SaveProductRequest` | 200, 400, 404 |
+| DELETE | `/api/products/{id}` | — | 204, 404 |
+| GET | `/api/products/low-stock?threshold=5` | — | 200 |
+| GET | `/health` | — | 200 |
+
+```bash
+curl -i -X POST http://localhost:5080/api/products -H "Content-Type: application/json" \
+  -d '{"sku":"A-100","name":"Цемент М400","unit":"мішок","quantity":40}'
+curl -i http://localhost:5080/api/products
+curl -i -X DELETE http://localhost:5080/api/products/<id>
+```
+
+Відповіді містять `Api.Contracts.ProductDto`, а не доменну сутність. Помилки валідації повертаються як `ValidationProblem` (RFC 9457) зі словником `errors` за полями; тіло, яке не розбирається, теж дає 400. Сховище зареєстроване в DI як Singleton, тому `InMemoryCatalogStore` захищене `lock`.
+
 ## Формат файлу імпорту
 
 - Кодування: UTF-8.

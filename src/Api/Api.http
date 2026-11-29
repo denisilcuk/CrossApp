@@ -1,0 +1,39 @@
+@Api_HostAddress = http://localhost:5080
+
+### Стан сервісу
+GET {{Api_HostAddress}}/health
+
+### Список товарів
+GET {{Api_HostAddress}}/api/products
+
+### Створення (201 + Location)
+# @name create
+POST {{Api_HostAddress}}/api/products
+Content-Type: application/json
+
+{ "sku": "A-100", "name": "Цемент М400", "unit": "мішок", "quantity": 40 }
+
+### Читання за id
+@id = {{create.response.body.$.id}}
+GET {{Api_HostAddress}}/api/products/{{id}}
+
+### Повна заміна (200)
+PUT {{Api_HostAddress}}/api/products/{{id}}
+Content-Type: application/json
+
+{ "sku": "A-100", "name": "Цемент М500", "unit": "мішок", "quantity": 35 }
+
+### Невалідне тіло (400 + errors)
+POST {{Api_HostAddress}}/api/products
+Content-Type: application/json
+
+{ "sku": "", "name": "X", "unit": "", "quantity": -1 }
+
+### Дефіцит
+GET {{Api_HostAddress}}/api/products/low-stock?threshold=50
+
+### Видалення (204)
+DELETE {{Api_HostAddress}}/api/products/{{id}}
+
+### Після видалення (404)
+GET {{Api_HostAddress}}/api/products/{{id}}
