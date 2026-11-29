@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Api.Contracts;
+using Core;
 using Core.Abstractions;
 using Core.Domain;
 using Core.Reports;
@@ -24,18 +25,25 @@ public static class ProductEndpoints
                 ? TypedResults.Ok(ProductDto.From(found))
                 : TypedResults.NotFound());
 
-        group.MapPost("/", Results<Created<ProductDto>, ValidationProblem> (SaveProductRequest request, ICatalogStore store) =>
+        group.MapPost("/", Results<Created<ProductDto>, ValidationProblem, ProblemHttpResult> (SaveProductRequest request, ICatalogStore store) =>
         {
             if (!request.TryValidate(out var errors))
                 return TypedResults.ValidationProblem(errors);
 
             var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
             var created = Product.Create(id, request.Sku, request.Name, request.Unit, request.Quantity);
-            store.Add(created);
+            try
+            {
+                store.Add(created);
+            }
+            catch (DomainException ex) // напр. повторний артикул (UNIQUE у БД)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "Conflict", detail: ex.Message);
+            }
             return TypedResults.Created($"/api/products/{created.Id}", ProductDto.From(created));
         });
 
-        group.MapPut("/{id}", Results<Ok<ProductDto>, NotFound, ValidationProblem> (string id, SaveProductRequest request, ICatalogStore store) =>
+        group.MapPut("/{id}", Results<Ok<ProductDto>, NotFound, ValidationProblem, ProblemHttpResult> (string id, SaveProductRequest request, ICatalogStore store) =>
         {
             if (!request.TryValidate(out var errors))
                 return TypedResults.ValidationProblem(errors);
@@ -44,7 +52,14 @@ public static class ProductEndpoints
 
             // PUT замінює стан: створюємо валідний Product з тим самим id.
             var replacement = Product.Create(id, request.Sku, request.Name, request.Unit, request.Quantity);
-            store.Update(replacement);
+            try
+            {
+                store.Update(replacement);
+            }
+            catch (DomainException ex)
+            {
+                return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, title: "Conflict", detail: ex.Message);
+            }
             return TypedResults.Ok(ProductDto.From(replacement));
         });
 

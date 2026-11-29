@@ -211,6 +211,28 @@ curl -i -X DELETE http://localhost:5080/api/products/<id>
 
 Відповіді містять `Api.Contracts.ProductDto`, а не доменну сутність. Помилки валідації повертаються як `ValidationProblem` (RFC 9457) зі словником `errors` за полями; тіло, яке не розбирається, теж дає 400. Сховище зареєстроване в DI як Singleton, тому `InMemoryCatalogStore` захищене `lock`.
 
+## База даних (EF Core + SQLite)
+
+`Api` зберігає дані в SQLite через проєкт `src/Infrastructure` (`AppDbContext`, моделі `ProductRow` 1:N `BatchRow`, `EfCatalogStore`). `Core` не залежить від EF Core: `EfCatalogStore` реалізує той самий `ICatalogStore`, а відновлює `Product` лише через `Product.Create`. `DbContext` і сховище зареєстровані як Scoped.
+
+Рядок підключення — ключ `ConnectionStrings:AppDb` (типово `Data Source=data/app.db`); відносний шлях рахується від каталогу проєкту `Api` (`ContentRootPath`), тому файл БД — `src/Api/data/app.db`. Перевизначення: змінна середовища `ConnectionStrings__AppDb`.
+
+Інструмент міграцій (один раз на машину):
+
+```bash
+dotnet tool install --global dotnet-ef --version "10.*"
+```
+
+Команди:
+
+```bash
+dotnet ef migrations add <Назва> --project src/Infrastructure --startup-project src/Api
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
+```
+
+У Development `Api` застосовує міграції при старті. Щоб скинути БД — зупинити `Api`, видалити `src/Api/data/app.db*` і виконати `dotnet ef database update` (або `dotnet ef database drop`). Міграції зберігаються в `src/Infrastructure/Migrations` і комітяться; файли `*.db`, `*.db-shm`, `*.db-wal` — у `.gitignore`. Повторний артикул дає 409 Conflict.
+
 ## Формат файлу імпорту
 
 - Кодування: UTF-8.
