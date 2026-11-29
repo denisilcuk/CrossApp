@@ -12,37 +12,52 @@
 
 ```text
 CrossApp/
+  .editorconfig, .gitattributes, .gitignore
   CrossApp.sln
   README.md
-  .gitignore
-  data/
-    sample.csv
-    valid.csv
-    no-header.csv
+  data/                  демо-дані: sample.json, bad.json, *.csv (лабораторна 3)
   src/
-    Core/
-      Core.csproj
-      EnvironmentInfo.cs
-      Domain/
-        Product.cs
-      Dto/
-        ProductDto.cs
-        WarehouseDto.cs
-        ImportResult.cs
-      Import/
-        ProductCsvImporter.cs
-    Cli/
-      Cli.csproj
-      Program.cs
+    Core/                домен, інтерфейси, сервіси, звіти, конфігурація
+      Abstractions/      ICatalogStore, ICatalogImporter
+      Configuration/     AppOptions
+      Domain/            Product
+      Dto/               ProductDto, ImportResult
+      Events/            CatalogChangeKind, CatalogChangedEventArgs
+      Import/            ProductCsvImporter (застарілий, лабораторна 3)
+      Reports/           ReportService, StockLine, GroupSummary
+      Services/          CatalogService
+      Storage/           InMemoryCatalogStore, FileCatalogStore, JsonCatalogImporter
+      DomainException.cs, SampleData.cs
+    Infrastructure/      EF Core: AppDbContext, ProductRow/BatchRow, EfCatalogStore, Migrations/
+    Api/                 Minimal API: Contracts/, Endpoints/, Errors/, Program.cs
+    Cli/                 консольний клієнт
+    Web/                 Blazor-клієнт
+  tests/
+    Core.Tests/          xUnit-тести Core
 ```
 
-`Core` — бібліотека зі спільною логікою, `Cli` — консольна точка входу. Напрямок залежності: `Cli → Core`.
+## Архітектура
 
-Домовленість про каталоги в `Core`:
+Залежності спрямовані всередину, до домену:
 
-- `Core/Dto/` — record-типи формату даних (тиждень 3)
-- `Core/Domain/` — сутності з поведінкою та інваріантами (тиждень 4)
-- `Core/Storage/` — реалізації сховищ (тиждень 5)
+```text
+Core           нічого з наших проєктів не використовує
+Infrastructure -> Core
+Api            -> Core, Infrastructure
+Cli            -> Core
+Web            -> лише HTTP-контракт Api (без посилань на проєкти)
+Core.Tests     -> Core
+```
+
+`Core` оголошує абстракцію `ICatalogStore`, а `Infrastructure` (`EfCatalogStore`) і сам `Core` (`InMemoryCatalogStore`, `FileCatalogStore`) її реалізують. Склеює інтерфейс із реалізацією точка входу: `Api/Program.cs` через DI-контейнер, `Cli/Program.cs` вручну. Бізнес-правило «залишок не може стати від'ємним» живе в `Core/Domain/Product.cs` (`Issue`); `Api` лише перекладає `DomainException` у 409 (`Api/Errors/DomainExceptionHandler.cs`). Перевірка: `dotnet list src/Core/Core.csproj package` — пакетів немає.
+
+Стиль коду задає `.editorconfig`; аналізатори .NET увімкнені в усіх проєктах (`AnalysisLevel` = `latest-recommended`).
+
+```bash
+dotnet format --verify-no-changes
+dotnet build -warnaserror
+dotnet test
+```
 
 ## Запуск
 
@@ -209,7 +224,7 @@ curl -i http://localhost:5080/api/products
 curl -i -X DELETE http://localhost:5080/api/products/<id>
 ```
 
-Відповіді містять `Api.Contracts.ProductDto`, а не доменну сутність. Помилки валідації повертаються як `ValidationProblem` (RFC 9457) зі словником `errors` за полями; тіло, яке не розбирається, теж дає 400. Сховище зареєстроване в DI як Singleton, тому `InMemoryCatalogStore` захищене `lock`.
+Відповіді містять `Api.Contracts.ProductDto`, а не доменну сутність; імена полів — camelCase. Усі помилки мають формат ProblemDetails (RFC 9457, `application/problem+json`): 400 — валідація (`errors` за полями) або тіло, яке не розбирається; 404 — `"title": "Item not found"`; 409 — порушення бізнес-правила (`DomainException`, наприклад повторний артикул). Stack trace клієнту не віддається. Сховище зареєстроване в DI як Singleton, тому `InMemoryCatalogStore` захищене `lock`.
 
 ## База даних (EF Core + SQLite)
 

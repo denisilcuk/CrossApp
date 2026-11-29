@@ -4,6 +4,8 @@ namespace Core.Tests;
 
 public class ReportServiceTests
 {
+    private static readonly string[] ExpectedTopTwo = ["SKU-BIG", "SKU-MID"];
+
     [Theory] // звіт на кількох наборах
     [InlineData(10, 2)]
     [InlineData(1, 0)]
@@ -13,8 +15,7 @@ public class ReportServiceTests
 
     [Fact] // детермінований топ-N з тижня 7
     public void TopByQuantity_IsDeterministic() =>
-        Assert.Equal(new[] { "SKU-BIG", "SKU-MID" },
-            ReportService.TopByQuantity(TestData.Items(), 2).Select(l => l.Sku));
+        Assert.Equal(ExpectedTopTwo, ReportService.TopByQuantity(TestData.Items(), 2).Select(l => l.Sku));
 
     [Fact]
     public void ByUnit_GroupsAndSums()
