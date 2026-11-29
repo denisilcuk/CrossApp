@@ -1,0 +1,14 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"   # хост:контейнер; якщо 8080 на хості зайнятий — змініть ліву частину, напр. "8081:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__AppDb=Data Source=/app/data/app.db
+    volumes:
+      - ./data:/app/data   # БД живе на хості, а не в шарі контейнера
+    restart: unless-stopped
