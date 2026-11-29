@@ -1,7 +1,7 @@
 ﻿using System.Text;
 using Core;
 using Core.Abstractions;
-using Core.Events;
+using Core.Reports;
 using Core.Services;
 using Core.Storage;
 
@@ -15,59 +15,41 @@ ICatalogStore store = useFile
     : new InMemoryCatalogStore(SampleData.Products());
 var service = new CatalogService(store);
 
-Console.WriteLine($"Сховище: {store.GetType().Name}");
+var items = service.All();
+var command = args.FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? "report-top";
 
-var logPath = Path.Combine(AppContext.BaseDirectory, "logs", "app.log");
-Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
-
-// Підписник 1: локальний метод — консоль і лог-файл.
-void OnCatalogChanged(object? sender, CatalogChangedEventArgs e)
+switch (command)
 {
-    var line = $"{e.At:HH:mm:ss} {e.Kind,-8} {e.Id} {e.Delta,4:+0;-0} → залишок {e.QuantityAfter}";
-    Console.WriteLine(line);
-    File.AppendAllText(logPath, line + Environment.NewLine);
+    case "report-top":
+        Print(ReportService.TopByQuantity(items, 5));
+        break;
+    case "report-low":
+        Print(ReportService.LowStock(items, 10));
+        break;
+    case "report-groups":
+        foreach (var g in ReportService.ByUnit(items))
+            Console.WriteLine($" {g.Key,-4} позицій: {g.Count,3}  сумарно: {g.TotalQuantity,6}");
+        break;
+    case "report-sum":
+        var t = ReportService.Totals(items);
+        Console.WriteLine($" позицій {t.Items}, всього {t.Total}, середнє {t.Average:F2}, макс {t.Max}");
+        break;
+    case "deferred":
+        Demos.Deferred(service);
+        break;
+    case "demo":
+        Console.WriteLine($"Сховище: {store.GetType().Name}");
+        Demos.Events(service);
+        break;
+    default:
+        Console.WriteLine("report-top | report-low | report-groups | report-sum | deferred | demo  [--file]");
+        break;
 }
 
-service.Changed += OnCatalogChanged;
-
-// Підписник 2: лямбда із замиканням над локальною змінною changes.
-int changes = 0;
-service.Changed += (_, _) => changes++;
-
-var created = service.Add("SKU-101", "Кабель UTP cat6", "м", 50);
-service.Receive(created.Id, 25);
-service.Issue(created.Id, 10);
-Console.WriteLine($"Подій отримано: {changes}");
-
-service.Changed -= OnCatalogChanged;
-service.Receive(created.Id, 5); // тиха операція: рядка в консолі й лозі немає
-Console.WriteLine($"Подій отримано: {changes}"); // +1 лише від лямбди-лічильника
-Console.WriteLine($"Залишок після тихої операції: {service.Find(created.Id)!.Quantity}");
-
-service.Changed += OnCatalogChanged;
-Console.WriteLine();
-Console.WriteLine("Сценарій відмови:");
-TryDo("від'ємний прихід", () => service.Receive(created.Id, -3));
-TryDo("неіснуючий id", () => service.Receive("no-such-id", 5));
-Console.WriteLine($"Подій отримано: {changes}");
-
-Console.WriteLine();
-Console.WriteLine("Дефіцит (FindAll з Func<Product, bool>, залишок < 10):");
-foreach (var p in service.FindAll(p => p.Quantity < 10))
-    Console.WriteLine($" {p.Sku,-10} {p.Name,-28} {p.Quantity,5} {p.Unit}");
-
-Console.WriteLine();
-Console.WriteLine($"Лог: {logPath}");
-
-static void TryDo(string title, Action action)
+static void Print(IReadOnlyList<StockLine> lines)
 {
-    try
-    {
-        action();
-        Console.WriteLine($" {title}: помилки не було");
-    }
-    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-    {
-        Console.WriteLine($" {title}: {ex.Message}");
-    }
+    if (lines.Count == 0)
+        Console.WriteLine(" (порожньо)");
+    foreach (var l in lines)
+        Console.WriteLine($" {l.Sku,-10} {l.Name,-32} {l.Quantity,6} {l.Unit}");
 }

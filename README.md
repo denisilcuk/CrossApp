@@ -95,6 +95,23 @@ dotnet run --project src/Cli -- --file  # FileCatalogStore
 
 Після `service.Changed -= OnCatalogChanged` операції виконуються, але рядків у консолі й лозі немає. Пошук із критерієм від викликача — `service.FindAll(p => p.Quantity < 10)` (`Func<Product, bool>`).
 
+## Звіти (LINQ)
+
+Усі запити — у `Core/Reports/ReportService.cs`; вони приймають `IEnumerable<Product>` і повертають DTO (`StockLine`, `GroupSummary`), а не сутності.
+
+```bash
+dotnet run --project src/Cli -- report-top     # топ-5 за залишком (OrderByDescending + ThenBy(Sku))
+dotnet run --project src/Cli -- report-low     # дефіцит: залишок < 10 (Where + OrderBy + Select)
+dotnet run --project src/Cli -- report-groups  # групування за одиницею (GroupBy + Count + Sum)
+dotnet run --project src/Cli -- report-sum     # кількість, сума, середнє, максимум
+dotnet run --project src/Cli -- deferred       # демо відкладеного виконання
+dotnet run --project src/Cli -- demo           # операції сервісу й події (лабораторні 5–6)
+```
+
+Прапорець `--file` перемикає на файлове сховище і не сприймається як назва звіту.
+
+**Коли виконується запит.** `ReportService.BelowThresholdQuery` повертає ланцюжок `Where` без `ToList`, тому в момент виклику він лише описує запит. Фільтр виконується щоразу, коли результат перебирають: у демо `deferred` перший `Count()` дав 3, а після додавання до джерела товару із залишком 3 другий `Count()` дав 4, бо запит пройшов джерело заново. `ToList()` фіксує результат: після очищення джерела запит дає 0, а знімок і далі містить 4 записи. Методи звітів самі завершуються `ToList()`, тому повертають готові `IReadOnlyList`.
+
 ## Формат файлу імпорту
 
 - Кодування: UTF-8.
