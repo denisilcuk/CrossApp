@@ -84,6 +84,17 @@ dotnet run --project src/Cli            # InMemoryCatalogStore
 dotnet run --project src/Cli -- --file  # FileCatalogStore
 ```
 
+## Доменні події
+
+`CatalogService` оголошує подію `event EventHandler<CatalogChangedEventArgs>? Changed` і піднімає її лише після успішної зміни стану (`Added`, `Received`, `Issued`, `Removed`). `Core` не пише в консоль і не знає про лог-файл.
+
+Підписники в `src/Cli/Program.cs`:
+
+- локальний метод `OnCatalogChanged` — пише рядок у консоль і в `logs/app.log` поруч із програмою (`Path.Combine(AppContext.BaseDirectory, "logs", "app.log")`);
+- лямбда-лічильник `(_, _) => changes++` — замикання над локальною змінною.
+
+Після `service.Changed -= OnCatalogChanged` операції виконуються, але рядків у консолі й лозі немає. Пошук із критерієм від викликача — `service.FindAll(p => p.Quantity < 10)` (`Func<Product, bool>`).
+
 ## Формат файлу імпорту
 
 - Кодування: UTF-8.
