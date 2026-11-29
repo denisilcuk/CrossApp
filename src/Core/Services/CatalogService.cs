@@ -43,6 +43,27 @@ public sealed class CatalogService(ICatalogStore store)
         return true;
     }
 
+    // Імпортер приходить параметром (ручний DI); подія — для кожного доданого запису.
+    public async Task<int> ImportAsync(ICatalogImporter importer, string path, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(importer);
+        ct.ThrowIfCancellationRequested();
+
+        var items = await importer.LoadAsync(path, ct);
+        var added = 0;
+        foreach (var item in items)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (_store.GetById(item.Id) is not null)
+                continue; // ідемпотентність імпорту
+            _store.Add(item);
+            OnChanged(item, CatalogChangeKind.Added, item.Quantity);
+            added++;
+        }
+
+        return added;
+    }
+
     public IReadOnlyList<Product> All() => _store.List();
 
     public Product? Find(string id) => _store.GetById(id);
@@ -52,7 +73,7 @@ public sealed class CatalogService(ICatalogStore store)
         _store.List().Where(predicate).ToList();
 
     private Product GetExisting(string id) =>
-        _store.GetById(id) ?? throw new InvalidOperationException($"Немає запису з id={id}.");
+        _store.GetById(id) ?? throw new DomainException($"Немає запису з id={id}.");
 
     private void OnChanged(Product product, CatalogChangeKind kind, int delta) =>
         Changed?.Invoke(this, new CatalogChangedEventArgs(product.Id, kind, delta, product.Quantity));

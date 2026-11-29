@@ -1,0 +1,5 @@
+[
+  { "id": "P-101", "sku": "SKU-101", "name": "Кабель UTP cat6", "unit": "м", "quantity": 50 },
+  { "id": "P-102", "sku": "", "name": "Без артикулу", "unit": "шт", "quantity": 10 },
+  { "id": "P-103", "sku": "SKU-103", "name": "Скоба", "unit": "шт", "quantity": 3 }
+]

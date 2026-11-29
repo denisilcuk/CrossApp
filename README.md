@@ -64,7 +64,7 @@ dotnet run --project src/Cli
 - початковий залишок не від'ємний — `ArgumentOutOfRangeException` (`Create`);
 - кількість приходу більша за нуль — `ArgumentOutOfRangeException` (`RegisterArrival`);
 - кількість видачі більша за нуль — `ArgumentOutOfRangeException` (`Issue`);
-- не можна видати більше, ніж є на залишку — `InvalidOperationException` (`Issue`).
+- не можна видати більше, ніж є на залишку — `DomainException` (`Issue`; до лабораторної 8 — `InvalidOperationException`).
 
 `ToDto()` / `FromDto()` перетворюють сутність на `ProductDto` і назад; `FromDto` викликає `Create`, тому проходить ті самі перевірки.
 
@@ -111,6 +111,32 @@ dotnet run --project src/Cli -- demo           # операції сервісу
 Прапорець `--file` перемикає на файлове сховище і не сприймається як назва звіту.
 
 **Коли виконується запит.** `ReportService.BelowThresholdQuery` повертає ланцюжок `Where` без `ToList`, тому в момент виклику він лише описує запит. Фільтр виконується щоразу, коли результат перебирають: у демо `deferred` перший `Count()` дав 3, а після додавання до джерела товару із залишком 3 другий `Count()` дав 4, бо запит пройшов джерело заново. `ToList()` фіксує результат: після очищення джерела запит дає 0, а знімок і далі містить 4 записи. Методи звітів самі завершуються `ToList()`, тому повертають готові `IReadOnlyList`.
+
+## Асинхронний імпорт і скасування
+
+`JsonCatalogImporter.LoadAsync` читає JSON через `FileStream(useAsync: true)` і `JsonSerializer.DeserializeAsync`, перевіряє `CancellationToken` у циклі, а запис, що порушує інваріант, відхиляє з `DomainException` («Запис N: ...»). `CatalogService.ImportAsync` отримує імпортер параметром і пропускає записи з уже наявним id.
+
+```bash
+dotnet run --project src/Cli -- import --file                 # імпорт seed/sample.json (17 записів) у файлове сховище
+dotnet run --project src/Cli -- import data/bad.json --file   # "Дані відхилено: Запис 2: ..."
+dotnet run --project src/Cli -- import --file --timeout=0     # "Імпорт скасовано." (таймаут через CancelAfter)
+```
+
+Під час імпорту можна натиснути Ctrl+C: обробник `Console.CancelKeyPress` скасовує токен, і програма виводить «Імпорт скасовано.» замість stack trace.
+
+Типи помилок:
+
+- `DomainException` — порушення бізнес-правила: видача більша за залишок, дубль id, відсутній запис, некоректний запис у файлі імпорту;
+- `ArgumentException` / `ArgumentOutOfRangeException` — некоректний аргумент методу: порожній SKU, від'ємна кількість;
+- `FileNotFoundException`, `JsonException` — технічні помилки; `Cli` обробляє їх окремо.
+
+## Тести
+
+```bash
+dotnet test
+```
+
+Проєкт `tests/Core.Tests` (xUnit) посилається лише на `Core`. Тести використовують `InMemoryCatalogStore` і власний набір `TestData`; два тести імпорту пишуть тимчасовий файл у `Path.GetTempPath()` і видаляють його у `finally`.
 
 ## Формат файлу імпорту
 

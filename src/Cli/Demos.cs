@@ -1,3 +1,4 @@
+using Core;
 using Core.Domain;
 using Core.Events;
 using Core.Reports;
@@ -75,7 +76,7 @@ internal static class Demos
             action();
             Console.WriteLine($" {title}: помилки не було");
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or DomainException)
         {
             Console.WriteLine($" {title}: {ex.Message}");
         }

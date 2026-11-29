@@ -11,4 +11,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Демо-файли з data/ копіюються поруч із програмою (seed/), тож запуск не залежить від поточного каталогу. -->
+  <ItemGroup>
+    <None Include="..\..\data\*.json;..\..\data\*.csv" LinkBase="seed" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
