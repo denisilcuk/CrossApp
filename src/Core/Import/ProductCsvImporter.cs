@@ -4,6 +4,7 @@ using Core.Dto;
 
 namespace Core.Import;
 
+[Obsolete("Замінено JsonCatalogImporter у lab08. Лишається як приклад розбору CSV через pattern matching з lab03 (data/*.csv).")]
 public static class ProductCsvImporter
 {
     // Роздільник — крапка з комою: не конфліктує з комою в назвах товарів.
