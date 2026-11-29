@@ -1,0 +1,4 @@
+# Однакові закінчення рядків (LF) на Windows, Linux і macOS — узгоджено з .editorconfig.
+* text=auto eol=lf
+*.png binary
+*.ico binary
