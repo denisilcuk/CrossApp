@@ -23,6 +23,8 @@ CrossApp/
     Core/
       Core.csproj
       EnvironmentInfo.cs
+      Domain/
+        Product.cs
       Dto/
         ProductDto.cs
         WarehouseDto.cs
@@ -47,10 +49,24 @@ CrossApp/
 ```bash
 dotnet build
 dotnet run --project src/Cli
-dotnet run --project src/Cli -- data/valid.csv
 ```
 
-Без аргументу програма читає `data/sample.csv` відносно поточного каталогу, тому запускати її слід із кореня репозиторію.
+## Доменна модель та інваріанти
+
+Сутність `Core/Domain/Product.cs` — товар на складі із залишком. Стан змінюється лише через методи `RegisterArrival` (прихід) та `Issue` (видача); конструктор приватний, створення — через фабрику `Product.Create`.
+
+Інваріанти:
+
+- ідентифікатор не порожній — `ArgumentException` (`Create`);
+- SKU не порожній — `ArgumentException` (`Create`);
+- назва не порожня — `ArgumentException` (`Create`);
+- одиниця виміру не порожня — `ArgumentException` (`Create`);
+- початковий залишок не від'ємний — `ArgumentOutOfRangeException` (`Create`);
+- кількість приходу більша за нуль — `ArgumentOutOfRangeException` (`RegisterArrival`);
+- кількість видачі більша за нуль — `ArgumentOutOfRangeException` (`Issue`);
+- не можна видати більше, ніж є на залишку — `InvalidOperationException` (`Issue`).
+
+`ToDto()` / `FromDto()` перетворюють сутність на `ProductDto` і назад; `FromDto` викликає `Create`, тому проходить ті самі перевірки.
 
 ## Формат файлу імпорту
 
