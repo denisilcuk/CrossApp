@@ -65,7 +65,10 @@ async Task<int> RunAsync()
             Print(ReportService.LowStock(service.All(), 10));
             break;
         case "report-groups":
-            foreach (var g in ReportService.ByUnit(service.All()))
+            var groups = ReportService.ByUnit(service.All());
+            if (groups.Count == 0)
+                Console.WriteLine(" (порожньо)");
+            foreach (var g in groups)
                 Console.WriteLine($" {g.Key,-4} позицій: {g.Count,3}  сумарно: {g.TotalQuantity,6}");
             break;
         case "report-sum":
@@ -115,7 +118,14 @@ static async Task<int> ImportAsync(CatalogService service, string path, string[]
     // Для демонстрації таймауту: --timeout=0 скасовує імпорт одразу.
     var timeoutArg = args.FirstOrDefault(a => a.StartsWith("--timeout=", StringComparison.Ordinal));
     if (timeoutArg is not null)
-        cts.CancelAfter(TimeSpan.FromMilliseconds(int.Parse(timeoutArg["--timeout=".Length..], CultureInfo.InvariantCulture)));
+    {
+        if (!int.TryParse(timeoutArg["--timeout=".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms) || ms < 0)
+        {
+            Console.WriteLine($"Невірний таймаут '{timeoutArg}': очікую ціле число мілісекунд ≥ 0.");
+            return 5;
+        }
+        cts.CancelAfter(TimeSpan.FromMilliseconds(ms));
+    }
 
     try
     {
@@ -133,7 +143,12 @@ static async Task<int> ImportAsync(CatalogService service, string path, string[]
         Console.WriteLine($"Дані відхилено: {ex.Message}");
         return 3;
     }
-    catch (FileNotFoundException)
+    catch (JsonException ex)
+    {
+        Console.WriteLine($"Файл імпорту пошкоджено ({Path.GetFullPath(path)}): {ex.Message}");
+        return 4;
+    }
+    catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
     {
         Console.WriteLine($"Файл не знайдено: {Path.GetFullPath(path)}");
         return 1;
