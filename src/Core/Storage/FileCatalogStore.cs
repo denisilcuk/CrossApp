@@ -88,6 +88,26 @@ public sealed class FileCatalogStore(string path) : ICatalogStore
         var tmp = _path + ".tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         File.WriteAllText(tmp, JsonSerializer.Serialize(dtos, Options));
-        File.Move(tmp, _path, overwrite: true);
+        MoveWithRetry(tmp, _path);
+    }
+
+    // Антивірус або синхронізація (OneDrive, Dropbox) можуть на мить тримати щойно
+    // записаний файл, і заміна тоді падає з «Access denied». Кілька коротких повторів
+    // прибирають цю гонку; якщо файл зайнятий довше, виняток іде далі.
+    private static void MoveWithRetry(string source, string destination)
+    {
+        const int attempts = 5;
+        for (var i = 1; ; i++)
+        {
+            try
+            {
+                File.Move(source, destination, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (i < attempts && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(100 * i);
+            }
+        }
     }
 }

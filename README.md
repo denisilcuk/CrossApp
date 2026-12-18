@@ -183,7 +183,7 @@ CROSSAPP_DATA_PATH=/tmp/crossapp-data dotnet run --project src/Cli -- export
 Секрет `Integration:ApiKey` не зберігається в репозиторії: у `Cli.csproj` є лише `UserSecretsId`, а значення лежить у `%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>\secrets.json` (Linux/macOS: `~/.microsoft/usersecrets/<UserSecretsId>/secrets.json`). Програма друкує лише факт наявності ключа та його довжину.
 
 ```bash
-dotnet user-secrets set "Integration:ApiKey" "local-dev-key" --project src/Cli
+dotnet user-secrets set "Integration:ApiKey" "<ваш-ключ>" --project src/Cli
 dotnet user-secrets list --project src/Cli
 ```
 
